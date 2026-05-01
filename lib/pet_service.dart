@@ -5,7 +5,7 @@ class PetService {
   final _db = FirebaseFirestore.instance;
   final _auth = FirebaseAuth.instance;
 
-  /// ================= CREATE USER =================
+  // user
   Future<void> createUserIfNotExists() async {
     final user = _auth.currentUser;
     if (user == null) return;
@@ -21,7 +21,7 @@ class PetService {
     }
   }
 
-  /// ================= ADD PET =================
+  /// ADD PET
   Future<void> addPet({
     required String name,
     required String breed,
@@ -42,7 +42,7 @@ class PetService {
     });
   }
 
-  /// ================= UPDATE PET =================
+  //update pet
   Future<void> updatePet({
     required String petId,
     required Map<String, dynamic> data,
@@ -58,7 +58,7 @@ class PetService {
         .update(data);
   }
 
-  /// ================= DELETE PET =================
+  //delete pet
   Future<void> deletePet(String petId) async {
     final user = _auth.currentUser;
     if (user == null) return;

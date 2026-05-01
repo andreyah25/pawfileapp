@@ -10,7 +10,7 @@ class ActivePetService {
 
   String? activePetId;
 
-  /// CLOUD SAVE ACTIVE PET
+
   Future<void> setActivePet(String petId) async {
     activePetId = petId;
 
@@ -25,7 +25,7 @@ class ActivePetService {
     }, SetOptions(merge: true));
   }
 
-  /// CLOUD LOAD ACTIVE PET
+
   Future<String?> loadActivePet() async {
     final user = _auth.currentUser;
     if (user == null) return null;

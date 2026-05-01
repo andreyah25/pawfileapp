@@ -3,10 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import 'add_pet_profile.dart';
 import 'active_pet_service.dart';
-
 import 'add_vaccination_record.dart';
 import 'add_medical_record.dart';
 import 'add_vet_visit_record.dart';
@@ -273,7 +271,6 @@ class _PetDashboardScreenState extends State<PetDashboardScreen> {
     );
   }
 
-  // ✅ CLEAN + SAFE ACTION HANDLER
   Widget _buildActionButton(
       BuildContext context, IconData icon, String label, Color iconBgColor) {
     return InkWell(
@@ -295,7 +292,7 @@ class _PetDashboardScreenState extends State<PetDashboardScreen> {
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) => AddVaccinationRecord(petId: petId),
+              builder: (_) => AddVaccinationScreen(petId: petId),
             ),
           );
         } else if (label == 'Add Medical\nRecord') {

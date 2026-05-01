@@ -35,20 +35,59 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
   final TextEditingController nextDate = TextEditingController();
 
   String? _selectedPet;
+  List<DropdownMenuItem<String>> _petItems = [];
+  bool _isLoadingPets = true;
 
-  // COLOR PALETTE (UNCHANGED UI)
   static const Color _bgColor = Color(0xFFFFFFFF);
   static const Color _textColor = Color(0xFF2C2C2C);
   static const Color _buttonColor = Color(0xFF2D3F50);
   static const Color _navActive = Color(0xFF6CCC77);
   static const Color _fieldBorder = Color(0xFFCCCCCC);
 
-  // ✅ DATE PICKER (UPDATED FROM YOUR NEW UI)
+  @override
+  void initState() {
+    super.initState();
+    _loadPets();
+  }
+
+  // ✅ LOAD PETS SAFELY
+  Future<void> _loadPets() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    final snapshot = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .collection('pets')
+        .get();
+
+    final items = snapshot.docs.map((doc) {
+      final data = doc.data();
+      final name = data['name'] ?? 'No Name';
+
+      return DropdownMenuItem<String>(
+        value: doc.id,
+        child: Text(name),
+      );
+    }).toList();
+
+    setState(() {
+      _petItems = items;
+
+      // ✅ only assign if exists
+      final exists = items.any((item) => item.value == widget.petId);
+      _selectedPet = exists ? widget.petId : null;
+
+      _isLoadingPets = false;
+    });
+  }
+
+  // DATE PICKER
   Future<void> _selectDate(TextEditingController controller) async {
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: DateTime.now(),
-      firstDate: DateTime.now(), // no past dates allowed
+      firstDate: DateTime.now(),
       lastDate: DateTime(2100),
       builder: (context, child) {
         return Theme(
@@ -71,16 +110,26 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
     }
   }
 
-  // ✅ FIREBASE SAVE (UNCHANGED LOGIC)
+  // SAVE TO FIREBASE
   Future<void> saveVaccination() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
+
+    if (vaccineName.text.isEmpty ||
+        date.text.isEmpty ||
+        nextDate.text.isEmpty ||
+        _selectedPet == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Please fill all fields")),
+      );
+      return;
+    }
 
     await FirebaseFirestore.instance
         .collection('users')
         .doc(user.uid)
         .collection('pets')
-        .doc(widget.petId)
+        .doc(_selectedPet)
         .collection('vaccinations')
         .add({
       "vaccineName": vaccineName.text,
@@ -102,11 +151,13 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _bgColor,
-
       appBar: AppBar(
         backgroundColor: _bgColor,
         elevation: 0,
-        leading: const Icon(Icons.arrow_back, color: _textColor),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: _textColor),
+          onPressed: () => Navigator.pop(context),
+        ),
         title: const Text(
           'Add Pet Vaccination',
           style: TextStyle(
@@ -121,24 +172,24 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
           child: Container(color: _fieldBorder, height: 1.0),
         ),
       ),
-
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-
-            // PET
             _buildLabel('Pet Selection'),
-            _buildDropdownField('Select your pet'),
+
+            // ✅ HANDLE LOADING STATE
+            _isLoadingPets
+                ? const Center(child: CircularProgressIndicator())
+                : _buildDropdownField('Select your pet'),
+
             const SizedBox(height: 20),
 
-            // VACCINE NAME
             _buildLabel('Vaccine Name'),
             _buildTextField('e.g. Rabies, DHPP, Bordetella', vaccineName),
             const SizedBox(height: 20),
 
-            // DATE (UPDATED UI LOGIC)
             _buildLabel('Vaccination Date'),
             TextField(
               controller: date,
@@ -148,7 +199,6 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
             ),
             const SizedBox(height: 20),
 
-            // NEXT DATE
             _buildLabel('Next Vaccination Schedule'),
             TextField(
               controller: nextDate,
@@ -156,10 +206,8 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
               onTap: () => _selectDate(nextDate),
               decoration: _inputDecoration('MM/DD/YYYY'),
             ),
-
             const SizedBox(height: 40),
 
-            // SAVE BUTTON
             SizedBox(
               width: double.infinity,
               height: 55,
@@ -187,7 +235,7 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
     );
   }
 
-  // UI HELPERS (UNCHANGED LOOK)
+  // UI HELPERS
 
   Widget _buildLabel(String text) {
     return Padding(
@@ -219,15 +267,20 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
+          value: _petItems.any((item) => item.value == _selectedPet)
+              ? _selectedPet
+              : null,
           isExpanded: true,
           hint: Text(
             hint,
             style: TextStyle(color: _textColor.withOpacity(0.4)),
           ),
           icon: const Icon(Icons.keyboard_arrow_down, color: _fieldBorder),
-          items: const [],
+          items: _petItems,
           onChanged: (value) {
-            _selectedPet = value;
+            setState(() {
+              _selectedPet = value;
+            });
           },
         ),
       ),

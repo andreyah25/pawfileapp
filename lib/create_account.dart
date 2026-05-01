@@ -138,7 +138,7 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
                       await userCredential.user!
                           .updateDisplayName(_nameController.text.trim());
 
-                      // 🔥 SAVE USER IN FIRESTORE
+                      // SAVE USER IN FIRESTORE
                       await FirebaseFirestore.instance
                           .collection('users')
                           .doc(userCredential.user!.uid)

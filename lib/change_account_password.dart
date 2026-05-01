@@ -11,11 +11,15 @@ class ChangePasswordPage extends StatefulWidget {
 
 class _ChangePasswordPageState extends State<ChangePasswordPage> {
   final TextEditingController emailController = TextEditingController();
+  final TextEditingController currentPasswordController = TextEditingController(); // ✅ NEW
   final TextEditingController newPasswordController = TextEditingController();
   final TextEditingController confirmPasswordController = TextEditingController();
 
+  bool obscureCurrent = true;
   bool obscureNew = true;
   bool obscureConfirm = true;
+
+  bool isLoading = false;
 
   Future<void> updatePassword() async {
     final user = FirebaseAuth.instance.currentUser;
@@ -28,12 +32,31 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     }
 
     final email = emailController.text.trim();
+    final currentPassword = currentPasswordController.text.trim();
     final newPassword = newPasswordController.text.trim();
     final confirmPassword = confirmPasswordController.text.trim();
 
-    if (email.isEmpty || newPassword.isEmpty || confirmPassword.isEmpty) {
+    // ✅ VALIDATION
+    if (email.isEmpty ||
+        currentPassword.isEmpty ||
+        newPassword.isEmpty ||
+        confirmPassword.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Please fill all fields")),
+      );
+      return;
+    }
+
+    if (user.email != email) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Email does not match logged-in account")),
+      );
+      return;
+    }
+
+    if (newPassword.length < 6) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Password must be at least 6 characters")),
       );
       return;
     }
@@ -45,18 +68,21 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
       return;
     }
 
-    if (user.email != email) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Email does not match current user")),
-      );
-      return;
-    }
+    setState(() => isLoading = true);
 
     try {
-      // 🔐 STEP 1: Update Firebase Auth password
+      // 🔐 STEP 1: RE-AUTHENTICATE USER (CRITICAL SECURITY STEP)
+      AuthCredential credential = EmailAuthProvider.credential(
+        email: email,
+        password: currentPassword,
+      );
+
+      await user.reauthenticateWithCredential(credential);
+
+      // 🔑 STEP 2: UPDATE PASSWORD
       await user.updatePassword(newPassword);
 
-      // 🗂 STEP 2: Sync to Firestore (metadata only)
+      // 🗂 STEP 3: OPTIONAL FIRESTORE LOG
       await FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
@@ -70,21 +96,27 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
 
       Navigator.pop(context);
     } on FirebaseAuthException catch (e) {
-      if (e.code == 'requires-recent-login') {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Please log out and log in again to change password"),
-          ),
-        );
+      String message = "Error occurred";
+
+      if (e.code == 'wrong-password') {
+        message = "Current password is incorrect";
+      } else if (e.code == 'user-mismatch') {
+        message = "User mismatch";
+      } else if (e.code == 'requires-recent-login') {
+        message = "Please log in again and retry";
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message ?? "Auth error")),
-        );
+        message = e.message ?? "Authentication error";
       }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Error: $e")),
       );
+    } finally {
+      setState(() => isLoading = false);
     }
   }
 
@@ -106,6 +138,24 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
               controller: emailController,
               decoration: const InputDecoration(labelText: "Email"),
             ),
+
+            // ✅ NEW FIELD
+            TextField(
+              controller: currentPasswordController,
+              obscureText: obscureCurrent,
+              decoration: InputDecoration(
+                labelText: "Current Password",
+                suffixIcon: IconButton(
+                  icon: Icon(obscureCurrent
+                      ? Icons.visibility_off
+                      : Icons.visibility),
+                  onPressed: () {
+                    setState(() => obscureCurrent = !obscureCurrent);
+                  },
+                ),
+              ),
+            ),
+
             TextField(
               controller: newPasswordController,
               obscureText: obscureNew,
@@ -121,6 +171,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                 ),
               ),
             ),
+
             TextField(
               controller: confirmPasswordController,
               obscureText: obscureConfirm,
@@ -136,10 +187,14 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                 ),
               ),
             ),
+
             const SizedBox(height: 30),
+
             ElevatedButton(
-              onPressed: updatePassword,
-              child: const Text("Update Password"),
+              onPressed: isLoading ? null : updatePassword,
+              child: isLoading
+                  ? const CircularProgressIndicator(color: Colors.white)
+                  : const Text("Update Password"),
             )
           ],
         ),
